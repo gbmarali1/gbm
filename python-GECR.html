@@ -1,0 +1,466 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python Jupyter-Style Notebook</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f1f4f9;
+  color: #202938;
+}
+
+header {
+  background: #174ea6;
+  color: white;
+  padding: 15px;
+  text-align: center;
+}
+
+header h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+
+header p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  background: white;
+  border-bottom: 1px solid #d6dce6;
+}
+
+button {
+  border: none;
+  padding: 10px 14px;
+  background: #1769e0;
+  color: white;
+  border-radius: 7px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .5;
+}
+
+button.secondary {
+  background: #596579;
+}
+
+#status {
+  padding: 10px 14px;
+  background: #e5edf9;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#notebook {
+  max-width: 1000px;
+  margin: auto;
+  padding: 12px;
+}
+
+.cell {
+  background: white;
+  border: 1px solid #d8dee8;
+  border-radius: 9px;
+  margin-bottom: 15px;
+  padding: 10px;
+  box-shadow: 0 2px 5px #00000008;
+}
+
+.cell-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: #586579;
+}
+
+.cell textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  background: #111827;
+  color: #e5edff;
+  border: 0;
+  border-radius: 6px;
+  padding: 12px;
+  font-family: Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.55;
+  tab-size: 4;
+}
+
+.cell-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+  padding: 10px;
+  margin-top: 8px;
+  background: #f7f9fc;
+  border-radius: 6px;
+  min-height: 8px;
+}
+
+.cell-output img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 8px 0;
+}
+
+.cell-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cell-buttons button {
+  font-size: 12px;
+  padding: 7px 10px;
+}
+
+@media(max-width: 520px) {
+  header h2 { font-size: 19px; }
+  .toolbar button { flex: 1 1 40%; }
+  #notebook { padding: 6px; }
+  .cell { padding: 7px; }
+  .cell textarea { font-size: 13px; min-height: 130px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>Python Mathematics Notebook</h2>
+  <h2>GEC, Raichur</h2>
+  <p>Jupyter-style cells · NumPy · SymPy · Matplotlib · math</p>
+<p> Supported by: Dr. G B Marali, GEC Raichur</p>
+</header>
+
+<div class="toolbar">
+  <button onclick="runAll()">▶ Run All Cells</button>
+  <button onclick="addCell()">＋ Add Cell</button>
+  <button class="secondary" onclick="resetNotebook()">Reset Example</button>
+  <button class="secondary" onclick="clearAllOutput()">Clear Outputs</button>
+</div>
+
+<div id="status">Ready to initialize Python. Internet is required on first launch.</div>
+
+<div id="notebook"></div>
+
+<script>
+let pyodide = null;
+let loadingPromise = null;
+let running = false;
+let nextCellId = 1;
+
+const examples = [
+`import math
+import numpy as np
+import sympy as sp
+import matplotlib.pyplot as plt
+
+print("Python notebook is ready!")
+print("Pi =", math.pi)
+print("NumPy version:", np.__version__)
+print("SymPy version:", sp.__version__)`,
+
+`# SymPy: differentiation and integration
+x = sp.symbols('x')
+
+f = x**3 + 2*x**2 + 5*x + 1
+
+print("Function:", f)
+print("Derivative:", sp.diff(f, x))
+print("Integral:", sp.integrate(f, x))
+print("Factorization:", sp.factor(x**2 - 5*x + 6))`,
+
+`# Taylor and Maclaurin series
+x = sp.symbols('x')
+
+print("Maclaurin series for sin(x):")
+print(sp.series(sp.sin(x), x, 0, 8))
+
+print("\\nTaylor series for exp(x) about x=1:")
+print(sp.series(sp.exp(x), x, 1, 5))`,
+
+`# NumPy numerical calculations
+a = np.array([10, 20, 30, 40, 50])
+
+print("Array:", a)
+print("Mean:", np.mean(a))
+print("Variance:", np.var(a))
+print("Standard deviation:", np.std(a))
+
+A = np.array([[2, 1], [1, 3]])
+print("\\nMatrix:")
+print(A)
+print("Determinant:", np.linalg.det(A))`,
+
+`# Matplotlib graph
+t = np.linspace(-2*np.pi, 2*np.pi, 300)
+
+plt.figure(figsize=(7, 4))
+plt.plot(t, np.sin(t), label="sin(x)")
+plt.plot(t, np.cos(t), label="cos(x)")
+plt.title("Trigonometric Functions")
+plt.xlabel("x")
+plt.ylabel("y")
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+plt.show()`
+];
+
+function makeCell(code = "") {
+  const id = nextCellId++;
+  const cell = document.createElement("section");
+  cell.className = "cell";
+  cell.dataset.cellId = id;
+
+  const top = document.createElement("div");
+  top.className = "cell-top";
+  top.innerHTML = `<span>In [ ]: Python cell ${id}</span>`;
+
+  const editor = document.createElement("textarea");
+  editor.spellcheck = false;
+  editor.autocapitalize = "off";
+  editor.autocomplete = "off";
+  editor.value = code;
+  editor.setAttribute("aria-label", "Python code cell");
+
+  // Keep Tab indentation inside the code editor.
+  editor.addEventListener("keydown", event => {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      const start = editor.selectionStart;
+      const end = editor.selectionEnd;
+      editor.setRangeText("    ", start, end, "end");
+    }
+  });
+
+  const buttons = document.createElement("div");
+  buttons.className = "cell-buttons";
+
+  const runButton = document.createElement("button");
+  runButton.textContent = "▶ Run Cell";
+  runButton.onclick = () => runCell(cell);
+
+  const deleteButton = document.createElement("button");
+  deleteButton.textContent = "Delete Cell";
+  deleteButton.className = "secondary";
+  deleteButton.onclick = () => cell.remove();
+
+  buttons.append(runButton, deleteButton);
+
+  const output = document.createElement("div");
+  output.className = "cell-output";
+
+  cell.append(top, editor, buttons, output);
+  document.getElementById("notebook").appendChild(cell);
+  return cell;
+}
+
+async function loadPython() {
+  if (pyodide) return pyodide;
+
+  if (!loadingPromise) {
+    loadingPromise = (async () => {
+      document.getElementById("status").textContent =
+        "Downloading Python runtime...";
+
+      if (typeof loadPyodide !== "function") {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src =
+            "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js";
+          script.onload = resolve;
+          script.onerror = () => reject(
+            new Error("Unable to download Pyodide. Check your internet connection.")
+          );
+          document.head.appendChild(script);
+        });
+      }
+
+      const py = await loadPyodide();
+
+      document.getElementById("status").textContent =
+        "Loading NumPy, SymPy and Matplotlib. Please wait...";
+
+      await py.loadPackage(["numpy", "sympy", "matplotlib"]);
+
+      py.runPython(`
+import sys
+import io
+import base64
+import math
+import numpy as np
+import sympy as sp
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+# Make scientific libraries available in every cell.
+`);
+
+      pyodide = py;
+      document.getElementById("status").textContent =
+        "Python and libraries loaded successfully.";
+      return py;
+    })();
+  }
+
+  try {
+    return await loadingPromise;
+  } catch (error) {
+    loadingPromise = null;
+    throw error;
+  }
+}
+
+async function runCell(cell) {
+  if (running) return;
+  running = true;
+
+  const editor = cell.querySelector("textarea");
+  const output = cell.querySelector(".cell-output");
+  const status = document.getElementById("status");
+
+  output.replaceChildren();
+  status.textContent = "Running Python cell...";
+
+  try {
+    const py = await loadPython();
+
+    py.runPython(`
+_nb_stdout = io.StringIO()
+_nb_stderr = io.StringIO()
+sys.stdout = _nb_stdout
+sys.stderr = _nb_stderr
+plt.close("all")
+`);
+
+    let error = "";
+
+    try {
+      await py.runPythonAsync(editor.value);
+    } catch (e) {
+      error = String(e);
+    }
+
+    const result = py.runPython("_nb_stdout.getvalue()");
+    const stderr = py.runPython("_nb_stderr.getvalue()");
+
+    py.runPython(`
+sys.stdout = sys.__stdout__
+sys.stderr = sys.__stderr__
+`);
+
+    if (result || stderr || error) {
+      const textOutput = document.createElement("div");
+      textOutput.textContent =
+        result + (stderr ? "\n" + stderr : "") +
+        (error ? "\nPython error:\n" + error : "");
+      output.appendChild(textOutput);
+    }
+
+    const figures = py.runPython("len(plt.get_fignums())");
+
+    if (figures > 0) {
+      const imageData = py.runPython(`
+[
+  (lambda b: (
+    plt.figure(n).savefig(
+      b, format="png", bbox_inches="tight", dpi=110
+    ),
+    base64.b64encode(b.getvalue()).decode("ascii")
+  )[1])(io.BytesIO())
+  for n in plt.get_fignums()
+]
+`);
+
+      const images = imageData.toJs();
+
+      for (const data of images) {
+        const img = document.createElement("img");
+        img.src = "data:image/png;base64," + data;
+        img.alt = "Matplotlib graph";
+        output.appendChild(img);
+      }
+
+      imageData.destroy();
+      py.runPython("plt.close('all')");
+    }
+
+    if (!output.textContent.trim() && output.children.length === 0) {
+      output.textContent = "Cell executed. No output.";
+    }
+
+    cell.querySelector(".cell-top span").textContent =
+      `In [✓]: Python cell ${cell.dataset.cellId}`;
+
+    status.textContent = error
+      ? "Cell finished with an error. Check the output."
+      : "Cell execution completed.";
+
+  } catch (e) {
+    output.textContent = String(e);
+    status.textContent = "Python initialization failed.";
+  } finally {
+    running = false;
+  }
+}
+
+async function runAll() {
+  const cells = Array.from(document.querySelectorAll(".cell"));
+  for (const cell of cells) {
+    await runCell(cell);
+  }
+}
+
+function addCell() {
+  const cell = makeCell("");
+  cell.querySelector("textarea").focus();
+}
+
+function clearAllOutput() {
+  document.querySelectorAll(".cell-output").forEach(el => el.replaceChildren());
+  document.getElementById("status").textContent = "Outputs cleared.";
+}
+
+function resetNotebook() {
+  document.getElementById("notebook").replaceChildren();
+  nextCellId = 1;
+  examples.forEach(code => makeCell(code));
+  document.getElementById("status").textContent =
+    "Example notebook restored. Click Run All Cells.";
+}
+
+resetNotebook();
+</script>
+
+</body>
+</html>
